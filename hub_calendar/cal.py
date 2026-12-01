@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 from bdh_sdk.auth import is_admin
 from bdh_sdk.location import location as hub_location
+from bdh_sdk.plugins import stay_is_admin
 from bdh_sdk.settings import app_setting
 from dateutil import rrule
 from django.core.cache import cache
@@ -119,7 +120,7 @@ class Viewer:
         stay = None
         if not request.user.is_authenticated:
             stay = _current_stay(request)
-            if stay and stay.get("owner"):
+            if stay and stay_is_admin(stay):
                 stay = None
         self.stay = stay
         self.guest = stay is not None

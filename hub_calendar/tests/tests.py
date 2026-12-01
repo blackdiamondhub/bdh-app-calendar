@@ -147,7 +147,7 @@ class ApiTests(TestCase):
         p.start()
         self.addCleanup(p.stop)
         self.url = reverse("hub_calendar_api_events")
-        self.admin = get_user_model().objects.create_user("owner", password="x", is_staff=True)
+        self.admin = get_user_model().objects.create_user("admin", password="x", is_staff=True)
 
     def post(self, url, body):
         return self.client.post(url, json.dumps(body), content_type="application/json")
@@ -214,26 +214,36 @@ class ApiTests(TestCase):
 
     def guest(self, guest="Smiths"):
         stay = {"guest": guest, "arrival": timezone.make_aware(datetime(2025, 9, 1, 16)),
-                "checkout": timezone.now() + timedelta(days=2), "owner": False}
+                "checkout": timezone.now() + timedelta(days=2), "admin": False}
         return patch.object(cal, "_current_stay", return_value=stay)
 
+    def test_an_admin_stay_is_not_a_guest_stay(self):
+        # "owner": the stay key from hubs before SDK 0.57.
+        for key in ("admin", "owner"):
+            stay = {"guest": "Lodge", "arrival": timezone.now(), "checkout": timezone.now() + timedelta(days=2),
+                    key: True}
+            with self.subTest(key=key), patch.object(cal, "_current_stay", return_value=stay):
+                pk = self.post(self.url, {"title": key, "start": "2025-09-02T20:00"}).json()["id"]
+                ev = Event.objects.get(pk=pk)
+                self.assertEqual((ev.stay_key, ev.expires_at), ("", None))
+
     def test_guests_only_change_their_own_events(self):
-        owner = self.weekly()
+        hub_event = self.weekly()
         with self.guest():
             mine = self.post(self.url, {"title": "Hot tub", "start": "2025-09-02T20:00", "end": "2025-09-02T21:00"}).json()["id"]
             ev = Event.objects.get(pk=mine)
             self.assertTrue(ev.stay_key and ev.expires_at)
             evs = {e["title"]: e["editable"] for e in self.get_events("2025-09-01", "2025-09-03")}
             self.assertEqual(evs, {"Piano": False, "Hot tub": True})
-            self.assertEqual(self.post(reverse("hub_calendar_api_event_delete", args=[owner]), {}).status_code, 403)
-            self.assertEqual(self.post(reverse("hub_calendar_api_event", args=[owner]),
+            self.assertEqual(self.post(reverse("hub_calendar_api_event_delete", args=[hub_event]), {}).status_code, 403)
+            self.assertEqual(self.post(reverse("hub_calendar_api_event", args=[hub_event]),
                                        {"title": "x", "start": "2025-09-01T10:00"}).status_code, 403)
             self.assertEqual(self.post(reverse("hub_calendar_api_event_delete", args=[mine]), {}).status_code, 200)
         with self.guest("Joneses"):
             other = self.post(self.url, {"title": "Ski", "start": "2025-09-03T09:00"}).json()["id"]
         with self.guest():
             self.assertEqual(self.post(reverse("hub_calendar_api_event_delete", args=[other]), {}).status_code, 403)
-        # The owner can change anything added on the hub.
+        # An admin can change anything added on the hub.
         self.client.force_login(self.admin)
         self.assertEqual(self.post(reverse("hub_calendar_api_event_delete", args=[other]), {}).status_code, 200)
 
@@ -256,7 +266,7 @@ class ApiTests(TestCase):
 @override_settings(HUB_LOCATION=TZ)
 class SettingsPageTests(TestCase):
     def setUp(self):
-        self.admin = get_user_model().objects.create_user("owner", password="x", is_staff=True)
+        self.admin = get_user_model().objects.create_user("admin", password="x", is_staff=True)
 
     def test_admin_only(self):
         self.assertEqual(self.client.get(reverse("hub_calendar_feeds")).status_code, 404)
@@ -372,12 +382,13 @@ class ContainerViewerTests(TestCase):
         self.assertFalse(viewer.can_edit(Event(title="b", start=now, end=now, stay_key="k2")))
         self.assertFalse(viewer.can_edit(Event(title="c", start=now, end=now)))
 
-    def test_dashboard_and_owner_are_not_guests(self):
-        for mode, key in (("dashboard", ""), ("owner", "k1"), ("guest", "")):
+    def test_admins_and_guests_between_stays_are_not_stay_guests(self):
+        # "dashboard" and "owner": what hubs before SDK 0.57 called them.
+        for mode, key in (("guest", ""), ("admin", "k1"), ("dashboard", ""), ("owner", "k1")):
             viewer = cal.Viewer(self.request(mode, key))
             self.assertFalse(viewer.guest, mode)
             self.assertEqual(viewer.new_event_fields(), {"stay_key": "", "expires_at": None})
-        self.assertEqual(cal.Viewer(self.request("owner", "k1")).current_stay_key, "k1")
+        self.assertEqual(cal.Viewer(self.request("admin", "k1")).current_stay_key, "k1")
 
     def test_other_stays_events_are_purged(self):
         now = timezone.now()
@@ -546,7 +557,7 @@ class AppFeedTests(TestCase):
             {"name": "photos", "type": "image/jpeg", "title": "Photos"}])
         self.broker.set_manifest_shares("tides", [
             {"name": "tides", "type": "text/calendar", "title": "Tides"}])
-        self.admin = get_user_model().objects.create_user("owner", password="x", is_staff=True)
+        self.admin = get_user_model().objects.create_user("admin", password="x", is_staff=True)
 
     def publish(self, ics=POSTER):
         self.broker.app_id = "events"
