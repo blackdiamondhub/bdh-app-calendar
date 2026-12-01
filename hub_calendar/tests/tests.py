@@ -67,6 +67,24 @@ class FeedTests(TestCase):
         self.assertEqual([(e["title"], e["all_day"], e["start"], e["end"]) for e in evs],
                          [("No school", True, "2025-09-03T00:00:00", "2025-09-05T00:00:00")])
 
+    def test_transparent_events_are_free(self):
+        ics = ICS.replace("SUMMARY:No school", "SUMMARY:Booked\nTRANSP:TRANSPARENT")
+        self.feed.ics = ics
+        self.feed.save()
+        cal._parsed.clear()
+        evs = cal.feed_occurrences(self.feed, L("2025-09-01T00:00"), L("2025-09-29T00:00"))
+        self.assertEqual({e["title"]: e["free"] for e in evs}, {"Practice": False, "Booked": True})
+
+    def test_stay_key_matches_the_hub(self):
+        from bdh_sdk import stays
+
+        arrival = datetime.fromisoformat("2026-12-20T16:00:00+00:00")
+        with_id = {"guest": "Smith", "arrival": arrival, "id": "abc-123"}
+        self.assertEqual(cal.stay_key(with_id), stays.key("Smith", arrival, "abc-123"))
+        # Editing the guest or arrival keeps the key of a stay with an id.
+        self.assertEqual(cal.stay_key({**with_id, "guest": "Jones"}), cal.stay_key(with_id))
+        self.assertEqual(cal.stay_key({"guest": "Smith", "arrival": arrival}), stays.key("Smith", arrival))
+
     def test_webcal_links_become_https(self):
         self.assertEqual(cal.normalize_url(" webcal://p01.icloud.com/x "), "https://p01.icloud.com/x")
 

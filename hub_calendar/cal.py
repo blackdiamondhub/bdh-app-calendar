@@ -89,9 +89,10 @@ def _current_stay(request):
 
 
 def stay_key(stay):
-    """Same id the hub exposes as ``hub_stay_key``."""
-    arrival = stay["arrival"].isoformat() if stay.get("arrival") else ""
-    return hashlib.sha256(f"{stay['guest']}|{arrival}".encode()).hexdigest()[:12]
+    """Same id the hub exposes as ``hub_stay_key`` (the stay's permanent id when it has one)."""
+    from bdh_sdk import stays
+
+    return stays.key(stay["guest"], stay.get("arrival"), stay.get("id") or "")
 
 
 class Viewer:
@@ -538,6 +539,8 @@ def feed_occurrences(feed, start, end, hub_origin=""):
             "source": f"feed:{feed.id}",
             "title": _one_line(str(comp.get("SUMMARY", "")), 200) or "(no title)",
             "start": iso(s), "end": iso(e), "all_day": all_day,
+            # TRANSP:TRANSPARENT: shown but doesn't make the day busy (e.g. "Booked").
+            "free": str(comp.get("TRANSP", "")).strip().upper() == "TRANSPARENT",
             **extras,
             "color": feed.color, "people": people,
             "editable": False, "repeat": "", "feed": feed.name,
