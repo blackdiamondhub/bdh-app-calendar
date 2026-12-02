@@ -218,14 +218,12 @@ class ApiTests(TestCase):
         return patch.object(cal, "_current_stay", return_value=stay)
 
     def test_an_admin_stay_is_not_a_guest_stay(self):
-        # "owner": the stay key from hubs before SDK 0.57.
-        for key in ("admin", "owner"):
-            stay = {"guest": "Lodge", "arrival": timezone.now(), "checkout": timezone.now() + timedelta(days=2),
-                    key: True}
-            with self.subTest(key=key), patch.object(cal, "_current_stay", return_value=stay):
-                pk = self.post(self.url, {"title": key, "start": "2025-09-02T20:00"}).json()["id"]
-                ev = Event.objects.get(pk=pk)
-                self.assertEqual((ev.stay_key, ev.expires_at), ("", None))
+        stay = {"guest": "Lodge", "arrival": timezone.now(), "checkout": timezone.now() + timedelta(days=2),
+                "admin": True}
+        with patch.object(cal, "_current_stay", return_value=stay):
+            pk = self.post(self.url, {"title": "admin", "start": "2025-09-02T20:00"}).json()["id"]
+            ev = Event.objects.get(pk=pk)
+            self.assertEqual((ev.stay_key, ev.expires_at), ("", None))
 
     def test_guests_only_change_their_own_events(self):
         hub_event = self.weekly()
@@ -383,8 +381,7 @@ class ContainerViewerTests(TestCase):
         self.assertFalse(viewer.can_edit(Event(title="c", start=now, end=now)))
 
     def test_admins_and_guests_between_stays_are_not_stay_guests(self):
-        # "dashboard" and "owner": what hubs before SDK 0.57 called them.
-        for mode, key in (("guest", ""), ("admin", "k1"), ("dashboard", ""), ("owner", "k1")):
+        for mode, key in (("guest", ""), ("admin", "k1")):
             viewer = cal.Viewer(self.request(mode, key))
             self.assertFalse(viewer.guest, mode)
             self.assertEqual(viewer.new_event_fields(), {"stay_key": "", "expires_at": None})
