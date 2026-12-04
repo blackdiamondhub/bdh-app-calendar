@@ -6,7 +6,7 @@ from datetime import datetime, time, timedelta
 from bdh_sdk import Status, StatusRow
 from bdh_sdk.plugins import INFO, ON
 
-from . import cal
+from . import cal, sharing
 
 log = logging.getLogger(__name__)
 
@@ -45,6 +45,9 @@ def _row_id(occurrence_id):
 
 
 def status(mode=None):
+    # The hub wakes the app (on demand) to ask for its status: publish any
+    # change since, so a missed publish heals within the hourly wake.
+    sharing.publish_soon("wake")
     try:
         cal.purge_expired()
         cal.kick_refresh()

@@ -355,6 +355,8 @@ def _refresh_worker(ids):
     try:
         for feed in Feed.objects.filter(id__in=ids):
             refresh_feed(feed)
+        from .sharing import publish_upcoming
+        publish_upcoming("feed refresh")
     except Exception:
         log.exception("calendar refresh failed")
     finally:
@@ -499,22 +501,31 @@ def event_extras(comp, feed, hub_origin=""):
     }
 
 
-def feed_occurrences(feed, start, end, hub_origin=""):
-    """Occurrences of a feed overlapping [start, end) (naive local datetimes)."""
+def recurring_uids(cal):
+    """UIDs of a parsed feed's repeating events (RRULE/RDATE, or with moved occurrences)."""
+    out = set()
+    for comp in cal.walk("VEVENT"):
+        if any(k in comp for k in ("RRULE", "RDATE", "RECURRENCE-ID")):
+            out.add(str(comp.get("UID", "")))
+    return out
+
+
+def expand_feed(feed, start, end):
+    """``(component, start, end, all_day)`` of each feed occurrence overlapping
+    [start, end) (naive local datetimes), or None if the feed has no usable copy."""
     import recurring_ical_events
 
     cal = _feed_calendar(feed) if feed.ics else None
     if cal is None:
-        return []
+        return None
     tz = site_tz()
-    people = [p.id for p in feed.people.all()]
-    out = []
     try:
         comps = recurring_ical_events.of(cal, skip_bad_series=True).between(
             start.date() - timedelta(days=1), end.date() + timedelta(days=1))
     except Exception:
         log.exception("calendar feed %s could not be expanded", feed.name)
-        return []
+        return None
+    out = []
     for comp in comps:
         if comp.name != "VEVENT" or "DTSTART" not in comp:
             continue
@@ -529,6 +540,18 @@ def feed_occurrences(feed, start, end, hub_origin=""):
             e = s
         if not (s < end and (e > start or (e == s and s >= start))):
             continue
+        out.append((comp, s, e, all_day))
+    return out
+
+
+def feed_occurrences(feed, start, end, hub_origin=""):
+    """Occurrences of a feed overlapping [start, end) (naive local datetimes)."""
+    expanded = expand_feed(feed, start, end)
+    if not expanded:
+        return []
+    people = [p.id for p in feed.people.all()]
+    out = []
+    for comp, s, e, all_day in expanded:
         uid = str(comp.get("UID", "")) or f"{s}"
         try:
             extras = event_extras(comp, feed, hub_origin)

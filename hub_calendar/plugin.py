@@ -49,6 +49,10 @@ spec = PluginSpec(
     wake_every=3600,
     # Calendars other apps share (Settings > Apps > <app> > Sharing).
     reads=("text/calendar",),
+    # Upcoming events from feeds an admin chose to share, for apps granted
+    # reads:calendar.upcoming/1 (hub_calendar.sharing).
+    shares=({"name": "calendar-upcoming", "contract": "calendar.upcoming/1",
+             "type": "application/json", "title": "Upcoming events"},),
     # A parsed feed takes ~15x its size (feeds are capped at 2 MB / 500 events)
     # and a refresh parses the new copy while the old one is cached.
     memory_mb=192,

@@ -92,6 +92,17 @@
         <div class="lbl"><b>Show on the calendar</b><small>Turn off to keep the feed but hide its events.</small></div>
         <div class="ctl"><label class="hst-tog"><input type="checkbox" name="enabled"{% if f.enabled %} checked{% endif %} aria-label="Show on the calendar"><span></span></label></div>
     </div>
+    {% if f.source == "app" %}
+    <div class="hst-row">
+        <div class="lbl"><b>Share with other apps</b><small>Calendars other apps supply aren't passed on to other apps.</small></div>
+        <div class="ctl"><span class="hst-none">Off</span></div>
+    </div>
+    {% else %}
+    <div class="hst-row">
+        <div class="lbl"><b>Share with other apps</b><small>Apps you allow to read upcoming events (for example Flights) see this feed's titles, times and places for the next 30 days, while it's shown. Never notes or attendees.</small></div>
+        <div class="ctl"><label class="hst-tog"><input type="checkbox" name="share_with_apps" data-hc-share="{{ f.name }}"{% if f.share_with_apps %} checked{% endif %} aria-label="Share with other apps"><span></span></label></div>
+    </div>
+    {% endif %}
     {% if people %}
     <div class="hst-row multi">
         <div class="lbl"><b>Tag everyone's events with</b><small>For example, tag the high school feed with your daughter so filtering by her shows it.</small></div>
@@ -192,6 +203,16 @@
     }
     form.querySelectorAll('input[name=source]').forEach(function (r) { r.addEventListener('change', sync); });
     if (share) share.addEventListener('change', function () { name.value = share.selectedOptions[0].dataset.title || ''; });
+    // Turning sharing on asks first (in-page: the hub's frame has no native dialogs).
+    document.querySelectorAll('input[data-hc-share]').forEach(function (box) {
+        box.addEventListener('change', function () {
+            if (!box.checked || !(window.bdh && window.bdh.confirm)) return;
+            box.checked = false;
+            window.bdh.confirm('Share the upcoming events of ' + box.dataset.hcShare + ' with other apps?\n\n' +
+                'Apps you allow to read upcoming events will see their titles, times and places for the next 30 days.',
+                { ok: 'Share', danger: false, near: box }).then(function (yes) { if (yes) box.checked = true; });
+        });
+    });
 })();
 </script>
 {% endblock %}
