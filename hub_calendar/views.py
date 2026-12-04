@@ -12,7 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import cal
+from . import cal, sharing
 from .models import PALETTE, REPEATS, Event, Feed, Person
 
 log = logging.getLogger(__name__)
@@ -198,6 +198,7 @@ def _create(request):
         return _bad(str(exc))
     with transaction.atomic():
         event = _save(Event(**viewer.new_event_fields()), fields)
+    sharing.publish_upcoming("event added")
     return JsonResponse({"ok": True, "id": event.id})
 
 
@@ -231,6 +232,13 @@ def _end_series_before(series, occ):
 
 @require_POST
 def api_event(request, pk):
+    resp = _edit(request, pk)
+    if resp.status_code == 200:
+        sharing.publish_upcoming("event edit")
+    return resp
+
+
+def _edit(request, pk):
     event, viewer = _editable(request, pk)
     if event is None:
         return HttpResponseForbidden("You can only change events you added.")
@@ -287,6 +295,7 @@ def api_event_delete(request, pk):
             event.save(update_fields=["exdates"])
         else:
             _end_series_before(event, occ)
+    sharing.publish_upcoming("event delete")
     return JsonResponse({"ok": True})
 
 
@@ -327,7 +336,10 @@ def calendar_shares():
         if not provider or not name:
             continue
         title = str(sh.get("title") or name)
-        source = str(sh.get("provider_title") or "") or _readable(provider)
+        # The hub falls back to the app id when an app has no title.
+        source = str(sh.get("provider_title") or "")
+        if not source or source == provider:
+            source = _readable(provider)
         out.append({"key": f"{provider}/{name}", "provider": provider, "name": name,
                     "title": title, "source": source, "label": f"{title} — from {source}"})
     return out
@@ -360,6 +372,8 @@ def _feed_from_post(feed, post):
     feed.name = name
     feed.color = _color(post.get("color"), feed.color)
     feed.enabled = post.get("enabled") == "on"
+    # Calendars other apps supply are never passed on to other apps.
+    feed.share_with_apps = feed.source != "app" and post.get("share_with_apps") == "on"
     if changed:
         feed.ics, feed.fetched_at, feed.last_attempt, feed.last_error = "", None, None, ""
         feed.share_revision, feed.attachments = 0, {}
@@ -412,6 +426,8 @@ def feeds_page(request):
                 note = ("ok", f"Removed {feed.name}.")
         except ValueError as exc:
             note = ("bad", str(exc))
+        if action in ("add", "save", "refresh", "delete"):
+            sharing.publish_upcoming(f"feed {action}")
         # Keep the feed that was just touched expanded; reopen the add form if it failed.
         open_id = feed.pk if feed and action != "delete" else None
         add_open = action == "add" and not open_id

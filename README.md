@@ -41,12 +41,24 @@ the current stay from the hub, and needs outbound network access for the feeds.
 - **Guests.** During a stay, guests can add events, but can only change or
   delete events they added. Their events are removed after checkout.
 - **Homepage tile** showing today's count and the next few events.
+- **Sharing upcoming events with other apps** (2.4, beta). Calendar publishes
+  the `calendar.upcoming/1` data contract: titles, times and places (never
+  notes, attendees or feed names) of events from now−1 day to now+30 days,
+  at most 2,000. Apps read it only once an admin approves their
+  `reads:calendar.upcoming/1` permission. Feeds are shared only when their
+  **Share with other apps** switch is on (off by default; calendars from
+  other apps can't be shared on, hidden feeds never are). Events added on the
+  hub are shared, except guests' events. Each event is keyed by a stable
+  `id` (`f<feed>:<UID>` or `local:<event>`) plus `occurrence` (empty,
+  or the original start of one occurrence of a repeating event in UTC).
+  Calendar republishes after feed refreshes, event and feed changes, on start
+  and on every wake, only when the snapshot changed.
 
 ## Settings (Settings → Calendar)
 
 | Setting | |
 |---|---|
-| Calendar feeds | Add, colour, tag, pause, refresh or remove iCal subscriptions |
+| Calendar feeds | Add, colour, tag, pause, share with other apps, refresh or remove iCal subscriptions |
 | People | The people events can be tagged with |
 | Look | Glass, Paper or Classic |
 | Default view | Month, week, day or agenda |
@@ -99,6 +111,8 @@ X-BDH-SCHEDULE:15:00-18:00|Après & Ales at Masa's
 
 ## Changelog
 
+- **2.4.0b1** — Publishes `calendar.upcoming/1` for other apps (bdh-sdk
+  0.62 data contracts) with a per-feed *Share with other apps* switch.
 - **2.2.0** — Glass and Paper looks (*Look* setting, Glass by default);
   day view; week columns that drag independently with a reset button and
   follow the current time; month cells that only list names when they fit.

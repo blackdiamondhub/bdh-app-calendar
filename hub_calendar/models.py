@@ -55,6 +55,9 @@ class Feed(models.Model):
     attachments = models.JSONField(default=dict, blank=True)
     color = models.CharField(max_length=7, default=PALETTE[0])
     enabled = models.BooleanField(default=True)
+    # Offer this feed's upcoming events to other apps (calendar.upcoming/1).
+    # Never for feeds other apps supply.
+    share_with_apps = models.BooleanField(default=False)
     people = models.ManyToManyField(Person, blank=True, related_name="feeds")
     order = models.PositiveIntegerField(default=0)
     ics = models.TextField(blank=True, default="")
