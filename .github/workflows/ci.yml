@@ -11,5 +11,4 @@ jobs:
     with:
       app_id: hub_calendar
       test_module: hub_calendar.tests
-      # bdh_sdk.contracts (calendar.upcoming/1) is in the 0.62 betas.
-      sdk_ref: v0.62.0b2
+      sdk_ref: v0
